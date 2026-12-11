@@ -1,0 +1,52 @@
+name: WeatherQuant research
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weatherquant-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e '.[dev]'
+      - run: ruff check .
+      - run: pytest
+
+  research-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - name: Run read-only 45-day walk-forward study
+        run: weatherquant run --days 45 --output results
+      - name: Publish CSV and JSON results
+        uses: actions/upload-artifact@v4
+        with:
+          name: weatherquant-madrid-${{ github.run_id }}
+          path: |
+            results/*.csv
+            results/*.json
+          if-no-files-found: error
+          retention-days: 30
+
