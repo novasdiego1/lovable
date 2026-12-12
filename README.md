@@ -31,9 +31,11 @@ pytest
 
 La ejecución online descarga únicamente registros observables. Si una serie o mercado no está
 disponible, `summary.json` termina con `status: "insufficient_data"` y detalla los rechazos; no se
-imputa ni inventa ningún histórico. También captura en `prospective_ensembles.csv` los miembros
-ECMWF/GFS disponibles para el día siguiente, creando desde ahora un archivo de vintages utilizable
-en futuras validaciones.
+imputa ni inventa ningún histórico. También captura los miembros ECMWF/GFS y los precios de todos
+los buckets disponibles para el día siguiente. Cada workflow recupera el último artefacto exitoso,
+deduplica las observaciones y publica `ensemble_history.csv` y `price_snapshot_history.csv`. Así se
+forma un archivo de vintages utilizable en futuras validaciones sin conceder permisos de escritura
+al workflow. Los artefactos consolidados se conservan durante 90 días.
 
 También se puede ejecutar reproduciblemente con CSV propios obtenidos de las APIs:
 
