@@ -17,7 +17,7 @@ produce señales hipotéticas y calcula resultados de paper trading.
 - Observaciones meteorológicas de Madrid-Barajas mediante Open-Meteo Historical Weather API como
   control de calidad. La resolución de Polymarket sigue siendo la verdad contractual.
 - Backtest walk-forward de 45 días, sin look-ahead, con umbrales de 5, 10 y 15 puntos porcentuales.
-- ROI, drawdown máximo, Brier Score, Log Loss, turnover, slippage y costes.
+- ROI, drawdown máximo, Brier Score, Log Loss, bootstrap al 95%, slippage y costes.
 
 ## Ejecución
 
@@ -36,6 +36,11 @@ los buckets disponibles para el día siguiente. Cada workflow recupera el últim
 deduplica las observaciones y publica `ensemble_history.csv` y `price_snapshot_history.csv`. Así se
 forma un archivo de vintages utilizable en futuras validaciones sin conceder permisos de escritura
 al workflow. Los artefactos consolidados se conservan durante 90 días.
+
+El workflow captura datos cada seis horas (`00:17`, `06:17`, `12:17` y `18:17` UTC) y registra
+`lead_hours` contra el inicio del día objetivo en Madrid. WeatherQuant exige un mínimo de 30
+operaciones antes de clasificar el resultado como ventaja positiva o negativa; por debajo de ese
+umbral informa `insufficient_sample`, aunque el ROI observado sea extremo.
 
 También se puede ejecutar reproduciblemente con CSV propios obtenidos de las APIs:
 

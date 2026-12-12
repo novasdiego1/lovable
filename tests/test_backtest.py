@@ -1,5 +1,7 @@
 from datetime import UTC, date, datetime
 
+import pytest
+
 from weatherquant.backtest import run_backtest
 from weatherquant.models import Forecast, Market, Price
 
@@ -19,6 +21,9 @@ def test_thresholds_metrics_and_costs() -> None:
     assert result["trades"][0]["model_probability"] == 0.75
     assert result["trades"][0]["pnl"] == 0.49750000000000005
     assert result["metrics"][0]["brier_score"] == 0.0625
+    assert result["metrics"][0]["roi_ci95_low"] == pytest.approx(0.9900497512)
+    assert result["metrics"][0]["sample_adequate"] is False
+    assert result["metrics"][0]["verdict"] == "insufficient_sample"
 
 
 def test_rejects_lookahead_forecast_and_price() -> None:

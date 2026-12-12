@@ -8,6 +8,7 @@ from statistics import mean
 from typing import Any
 
 from .models import Forecast, Market, Price
+from .statistics import bootstrap_interval
 
 
 def run_backtest(
@@ -17,6 +18,7 @@ def run_backtest(
     thresholds: tuple[float, ...] = (0.05, 0.10, 0.15),
     slippage_bps: float = 50,
     fee_bps: float = 0,
+    minimum_trades: int = 30,
 ) -> dict[str, Any]:
     by_day_forecasts: dict[date, list[Forecast]] = defaultdict(list)
     by_day_markets: dict[date, list[Market]] = defaultdict(list)
@@ -138,13 +140,54 @@ def run_backtest(
                     "drawdown": drawdown,
                 }
             )
-        clipped = [(max(1e-12, min(1 - 1e-12, p["probability"])), p["outcome"]) for p in probs]
-        brier = mean((p - y) ** 2 for p, y in clipped) if clipped else None
+        clipped = [
+            (
+                p["date"],
+                max(1e-12, min(1 - 1e-12, p["probability"])),
+                p["outcome"],
+            )
+            for p in probs
+        ]
+        brier = mean((p - y) ** 2 for _, p, y in clipped) if clipped else None
         log_loss = (
-            mean(-(y * math.log(p) + (1 - y) * math.log(1 - p)) for p, y in clipped)
+            mean(-(y * math.log(p) + (1 - y) * math.log(1 - p)) for _, p, y in clipped)
             if clipped
             else None
         )
+        scores_by_day: dict[date, list[tuple[float, float]]] = defaultdict(list)
+        for score_day, probability, outcome in clipped:
+            scores_by_day[score_day].append(
+                (
+                    (probability - outcome) ** 2,
+                    -(outcome * math.log(probability) + (1 - outcome) * math.log(1 - probability)),
+                )
+            )
+        daily_scores = [
+            (mean(score[0] for score in scores), mean(score[1] for score in scores))
+            for scores in scores_by_day.values()
+        ]
+        brier_low, brier_high = bootstrap_interval(
+            daily_scores, lambda sample: mean(score[0] for score in sample), seed=43
+        )
+        log_low, log_high = bootstrap_interval(
+            daily_scores, lambda sample: mean(score[1] for score in sample), seed=44
+        )
+        roi_low, roi_high = bootstrap_interval(
+            trades,
+            lambda sample: (
+                sum(item["pnl"] for item in sample) / sum(item["entry_price"] for item in sample)
+            ),
+            seed=45,
+        )
+        sample_adequate = len(trades) >= minimum_trades
+        if not sample_adequate:
+            verdict = "insufficient_sample"
+        elif roi_low is not None and roi_low > 0:
+            verdict = "positive_edge"
+        elif roi_high is not None and roi_high < 0:
+            verdict = "negative_edge"
+        else:
+            verdict = "inconclusive"
         metrics.append(
             {
                 "threshold": threshold,
@@ -152,10 +195,19 @@ def run_backtest(
                 "invested": invested,
                 "pnl": pnl,
                 "roi": pnl / invested if invested else None,
+                "roi_ci95_low": roi_low,
+                "roi_ci95_high": roi_high,
                 "max_drawdown": max_drawdown,
                 "brier_score": brier,
+                "brier_ci95_low": brier_low,
+                "brier_ci95_high": brier_high,
                 "log_loss": log_loss,
+                "log_loss_ci95_low": log_low,
+                "log_loss_ci95_high": log_high,
                 "execution_costs": sum(t["execution_cost"] for t in trades),
+                "minimum_trades": minimum_trades,
+                "sample_adequate": sample_adequate,
+                "verdict": verdict,
             }
         )
 

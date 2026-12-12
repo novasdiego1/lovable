@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .backtest import run_backtest
 from .history import merge_history, read_history_rows
@@ -32,10 +33,19 @@ def _write_results(output: Path, result: dict, metadata: dict) -> None:
         "invested",
         "pnl",
         "roi",
+        "roi_ci95_low",
+        "roi_ci95_high",
         "max_drawdown",
         "brier_score",
+        "brier_ci95_low",
+        "brier_ci95_high",
         "log_loss",
+        "log_loss_ci95_low",
+        "log_loss_ci95_high",
         "execution_costs",
+        "minimum_trades",
+        "sample_adequate",
+        "verdict",
     ]
     daily_fields = ["date", "threshold", "daily_pnl", "equity", "drawdown"]
     write_csv(output / "trades.csv", result["trades"], trade_fields)
@@ -57,8 +67,12 @@ def online_run(days: int, output: Path, previous_results: Path | None = None) ->
     weather = OpenMeteoClient()
     poly = PolymarketClient()
     forecasts = weather.historical_daily_max_forecasts(start, end)
-    prospective_date = date.today() + timedelta(days=1)
+    madrid_timezone = ZoneInfo("Europe/Madrid")
+    madrid_now = datetime.now(madrid_timezone)
+    prospective_date = madrid_now.date() + timedelta(days=1)
     captured_at = datetime.now(UTC)
+    target_start = datetime.combine(prospective_date, time(), madrid_timezone).astimezone(UTC)
+    lead_hours = (target_start - captured_at).total_seconds() / 3600
     prospective_ensembles = weather.current_ensembles(prospective_date)
     prospective_markets = poly.madrid_markets(prospective_date)
     prospective_prices = []
@@ -76,6 +90,7 @@ def online_run(days: int, output: Path, previous_results: Path | None = None) ->
                     "bucket": market.bucket,
                     "observed_at": snapshot.timestamp,
                     "price": snapshot.price,
+                    "lead_hours": lead_hours,
                 }
             )
     markets = poly.madrid_resolved_markets(start, end)
@@ -89,8 +104,10 @@ def online_run(days: int, output: Path, previous_results: Path | None = None) ->
         dataclass_rows(forecasts),
         ["target_date", "issued_at", "model", "member", "daily_max_c"],
     )
-    ensemble_fields = ["target_date", "issued_at", "model", "member", "daily_max_c"]
+    ensemble_fields = ["target_date", "issued_at", "model", "member", "daily_max_c", "lead_hours"]
     current_ensemble_rows = dataclass_rows(prospective_ensembles)
+    for row in current_ensemble_rows:
+        row["lead_hours"] = lead_hours
     ensemble_history = merge_history(
         read_history_rows(previous_results, "ensemble_history.csv", "prospective_ensembles.csv"),
         current_ensemble_rows,
@@ -104,6 +121,7 @@ def online_run(days: int, output: Path, previous_results: Path | None = None) ->
         "bucket",
         "observed_at",
         "price",
+        "lead_hours",
     ]
     price_snapshot_history = merge_history(
         read_history_rows(previous_results, "price_snapshot_history.csv"),
@@ -144,7 +162,9 @@ def online_run(days: int, output: Path, previous_results: Path | None = None) ->
                 "ensemble_rows": len(ensemble_history),
                 "price_snapshot_rows": len(price_snapshot_history),
                 "previous_artifact_loaded": bool(previous_results and previous_results.exists()),
+                "capture_lead_hours": lead_hours,
             },
+            "minimum_trades_for_conclusion": 30,
         },
     )
     return 0
