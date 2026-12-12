@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 from .backtest import run_backtest
+from .history import merge_history, read_history_rows
 from .io import dataclass_rows, read_forecasts, read_markets, read_prices, write_csv, write_json
 from .polymarket import PolymarketClient
 from .weather import OpenMeteoClient
@@ -50,13 +51,33 @@ def _write_results(output: Path, result: dict, metadata: dict) -> None:
     )
 
 
-def online_run(days: int, output: Path) -> int:
+def online_run(days: int, output: Path, previous_results: Path | None = None) -> int:
     end = date.today() - timedelta(days=1)
     start = end - timedelta(days=days - 1)
     weather = OpenMeteoClient()
     poly = PolymarketClient()
     forecasts = weather.historical_daily_max_forecasts(start, end)
-    prospective_ensembles = weather.current_ensembles(date.today() + timedelta(days=1))
+    prospective_date = date.today() + timedelta(days=1)
+    captured_at = datetime.now(UTC)
+    prospective_ensembles = weather.current_ensembles(prospective_date)
+    prospective_markets = poly.madrid_markets(prospective_date)
+    prospective_prices = []
+    for market in prospective_markets:
+        snapshots = poly.price_history(
+            market.token_id, captured_at - timedelta(days=7), captured_at
+        )
+        for snapshot in snapshots:
+            prospective_prices.append(
+                {
+                    "target_date": prospective_date,
+                    "captured_at": captured_at,
+                    "market_id": market.market_id,
+                    "token_id": market.token_id,
+                    "bucket": market.bucket,
+                    "observed_at": snapshot.timestamp,
+                    "price": snapshot.price,
+                }
+            )
     markets = poly.madrid_resolved_markets(start, end)
     prices = []
     for market in markets:
@@ -68,11 +89,30 @@ def online_run(days: int, output: Path) -> int:
         dataclass_rows(forecasts),
         ["target_date", "issued_at", "model", "member", "daily_max_c"],
     )
-    write_csv(
-        output / "prospective_ensembles.csv",
-        dataclass_rows(prospective_ensembles),
-        ["target_date", "issued_at", "model", "member", "daily_max_c"],
+    ensemble_fields = ["target_date", "issued_at", "model", "member", "daily_max_c"]
+    current_ensemble_rows = dataclass_rows(prospective_ensembles)
+    ensemble_history = merge_history(
+        read_history_rows(previous_results, "ensemble_history.csv", "prospective_ensembles.csv"),
+        current_ensemble_rows,
+        ("target_date", "issued_at", "model", "member"),
     )
+    price_snapshot_fields = [
+        "target_date",
+        "captured_at",
+        "market_id",
+        "token_id",
+        "bucket",
+        "observed_at",
+        "price",
+    ]
+    price_snapshot_history = merge_history(
+        read_history_rows(previous_results, "price_snapshot_history.csv"),
+        prospective_prices,
+        ("target_date", "captured_at", "token_id"),
+    )
+    write_csv(output / "prospective_ensembles.csv", current_ensemble_rows, ensemble_fields)
+    write_csv(output / "ensemble_history.csv", ensemble_history, ensemble_fields)
+    write_csv(output / "price_snapshot_history.csv", price_snapshot_history, price_snapshot_fields)
     write_csv(
         output / "markets.csv",
         dataclass_rows(markets),
@@ -100,6 +140,11 @@ def online_run(days: int, output: Path) -> int:
             "mode": "public-apis-read-only",
             "slippage_bps": 50,
             "fee_bps": 0,
+            "history": {
+                "ensemble_rows": len(ensemble_history),
+                "price_snapshot_rows": len(price_snapshot_history),
+                "previous_artifact_loaded": bool(previous_results and previous_results.exists()),
+            },
         },
     )
     return 0
@@ -111,6 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     run = sub.add_parser("run", help="download public data and run the 45-day study")
     run.add_argument("--days", type=int, default=45)
     run.add_argument("--output", type=Path, default=Path("results"))
+    run.add_argument("--previous-results", type=Path)
     backtest = sub.add_parser("backtest", help="run against captured, immutable CSV inputs")
     backtest.add_argument("--forecasts", type=Path, required=True)
     backtest.add_argument("--markets", type=Path, required=True)
@@ -118,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     backtest.add_argument("--output", type=Path, default=Path("results"))
     args = parser.parse_args(argv)
     if args.command == "run":
-        return online_run(args.days, args.output)
+        return online_run(args.days, args.output, args.previous_results)
     result = run_backtest(
         read_forecasts(args.forecasts), read_markets(args.markets), read_prices(args.prices)
     )

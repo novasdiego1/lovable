@@ -18,8 +18,14 @@ class PolymarketClient:
         self.http = http or PublicHttpClient()
 
     def madrid_resolved_markets(self, start: date, end: date) -> list[Market]:
-        raw: list[dict[str, Any]] = []
+        markets: list[Market] = []
         day = start
+        while day <= end:
+            markets.extend(self.madrid_markets(day, require_resolved=True))
+            day += timedelta(days=1)
+        return markets
+
+    def madrid_markets(self, day: date, require_resolved: bool = False) -> list[Market]:
         month_names = (
             "january",
             "february",
@@ -34,26 +40,12 @@ class PolymarketClient:
             "november",
             "december",
         )
-        while day <= end:
-            slug = (
-                f"highest-temperature-in-madrid-on-{month_names[day.month - 1]}-"
-                f"{day.day}-{day.year}"
-            )
-            page = self.http.get_json(
-                self.event_slug_url.format(slug=slug),
-                {},
-            )
-            for item in page.get("markets", []):
-                item["_weatherquant_date"] = day.isoformat()
-                raw.append(item)
-            day += timedelta(days=1)
+        slug = f"highest-temperature-in-madrid-on-{month_names[day.month - 1]}-{day.day}-{day.year}"
+        page = self.http.get_json(self.event_slug_url.format(slug=slug), {})
         markets: list[Market] = []
-        for item in raw:
+        for item in page.get("markets", []):
             question = str(item.get("question", ""))
             if not re.search(r"madrid|barajas", question, re.IGNORECASE):
-                continue
-            market_date = date.fromisoformat(item["_weatherquant_date"])
-            if market_date is None or not start <= market_date <= end:
                 continue
             outcomes = _json_list(item.get("outcomes"))
             prices = _json_list(item.get("outcomePrices"))
@@ -64,7 +56,8 @@ class PolymarketClient:
                 (i for i, value in enumerate(outcomes) if str(value).lower() == "yes"), 0
             )
             final_price = float(prices[yes_index])
-            if final_price not in (0.0, 1.0):
+            resolved = bool(item.get("closed")) and final_price in (0.0, 1.0)
+            if require_resolved and not resolved:
                 continue
             bounds = parse_temperature_bucket(question)
             if bounds is None:
@@ -72,7 +65,7 @@ class PolymarketClient:
             lower, upper, lower_inc, upper_inc, label = bounds
             markets.append(
                 Market(
-                    date=market_date,
+                    date=day,
                     market_id=str(item.get("id", "")),
                     token_id=str(tokens[yes_index]),
                     bucket=label,
@@ -80,8 +73,8 @@ class PolymarketClient:
                     upper_c=upper,
                     lower_inclusive=lower_inc,
                     upper_inclusive=upper_inc,
-                    resolved=True,
-                    outcome=int(final_price),
+                    resolved=resolved,
+                    outcome=int(final_price) if resolved else None,
                     question=question,
                 )
             )
