@@ -23,9 +23,12 @@ igual al cutoff. No se interpola.
 - `daily.csv`: equity y drawdown por día y umbral.
 - `prospective_ensembles.csv`: captura ECMWF/GFS del día siguiente en la ejecución actual.
 - `ensemble_history.csv`: vintages acumulados de ensembles, deduplicados por fecha objetivo,
-  emisión, modelo y miembro.
+  emisión, modelo y miembro. `lead_hours` mide las horas restantes hasta las 00:00 locales del día
+  objetivo en Madrid.
 - `price_snapshot_history.csv`: snapshots acumulados de precios por fecha objetivo, instante de
   captura y token. `observed_at` conserva el instante real devuelto por Polymarket.
+- `metrics.csv`: incluye intervalos bootstrap al 95% para ROI, Brier Score y Log Loss, el mínimo de
+  operaciones y un veredicto que permanece en `insufficient_sample` hasta alcanzar 30 operaciones.
 - `summary.json`: estado, cobertura, configuración y métricas.
 - `data_quality.json`: filas rechazadas y motivos.
 

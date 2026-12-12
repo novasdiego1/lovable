@@ -6,7 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: "17 6 * * *"
+    - cron: "17 */6 * * *"
 
 permissions:
   contents: read
@@ -51,7 +51,7 @@ jobs:
       - name: Run read-only 45-day walk-forward study
         run: weatherquant run --days 45 --previous-results previous-results --output results
       - name: Publish CSV and JSON results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: weatherquant-madrid-${{ github.run_id }}
           path: |
