@@ -8,6 +8,7 @@ from statistics import mean
 from typing import Any
 
 from .models import Forecast, Market, Price
+from .settlement import round_madrid_temperature
 from .statistics import bootstrap_interval
 
 
@@ -61,7 +62,7 @@ def run_backtest(
         for forecast in available:
             history = model_errors[forecast.model]
             bias = mean(history[-30:]) if history else 0.0
-            corrected.append(forecast.daily_max_c - bias)
+            corrected.append(round_madrid_temperature(forecast.daily_max_c - bias))
         if not corrected:
             continue
         eligible_days += 1
