@@ -11,6 +11,9 @@ Una fila por contrato/binario: `date`, `market_id`, `token_id`, `bucket`, `lower
 `lower_inclusive`, `upper_inclusive`, `resolved`, `outcome` y `question`. Los límites vacíos representan
 colas abiertas. `outcome` debe ser exactamente 0 o 1 y solo se acepta si `resolved=true`.
 
+Para Madrid, `daily_max_c` se transforma al entero contractual antes de comprobar el bucket mediante
+`floor(daily_max_c + 0.5)`. Esto reproduce tanto `16.5 → 17` como `-8.5 → -8`.
+
 ## `prices.csv`
 
 Columnas: `token_id`, `timestamp`, `price`. Para cada cutoff se usa el último precio real anterior o
