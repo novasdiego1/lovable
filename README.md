@@ -58,8 +58,10 @@ son UTC; las temperaturas, °C; las probabilidades y precios, números en `[0, 1
 ## Metodología
 
 En cada fecha, el calibrador solo ve fechas anteriores. Ajusta por modelo un sesgo móvil con el
-error de días ya resueltos y genera una distribución empírica de máximas diarias. La probabilidad
-de cada bucket se compara con el último precio observado antes del cutoff. Se compra una unidad
+error de días ya resueltos y genera una distribución empírica de máximas diarias. Antes de asignar
+un pronóstico a su bucket, aplica la regla contractual de Madrid: redondeo al entero más cercano,
+con los valores terminados exactamente en `.5` hacia el entero superior, también para negativos.
+La probabilidad de cada bucket se compara con el último precio observado antes del cutoff. Se compra una unidad
 hipotética si `p_modelo - p_mercado` supera el umbral. El P&L descuenta slippage y coste proporcional
 configurables. Todas las selecciones del mismo día comparten un presupuesto unitario para evitar
 contar capital varias veces.

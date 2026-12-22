@@ -34,3 +34,13 @@ def test_rejects_lookahead_forecast_and_price() -> None:
     assert result["status"] == "insufficient_data"
     assert result["trades"] == []
     assert result["data_quality"]["missing_pre_cutoff_forecast_day"] == 1
+
+
+def test_rounds_decimal_forecast_into_exact_bucket() -> None:
+    forecast = Forecast(DAY, datetime(2026, 1, 1, tzinfo=UTC), "ECMWF", "0", 14.8)
+    market = Market(DAY, "m2", "t2", "15", 15, 15, True, True, True, 1, "Madrid 15")
+
+    result = run_backtest([forecast], [market], [Price("t2", CUTOFF, 0.20)])
+
+    assert result["probability_rows"][0]["probability"] == 1.0
+    assert result["trades"][0]["bucket"] == "15"
