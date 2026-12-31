@@ -24,6 +24,9 @@ def scan(mode):
             return results
 
     markets = batch({s: (feeds.tickers, s) for s in feeds.URL})
+    allowed = batch({src: (feeds.crypto_symbols, src) for src in ("usdm", "okx") if src in markets})
+    for src, symbols in allowed.items():
+        markets[src] = {a: r for a, r in markets[src].items() if r["symbol"] in symbols}
     assets = feeds.universe(markets)
     records = {}
     for asset in assets:
@@ -47,9 +50,16 @@ def scan(mode):
         }
     )
     for (a, t), bars in histories.items():
+        if len(bars) < 51:
+            records[a]["frames"][t] = {
+                "bars": bars,
+                "indicators": None,
+                "reason": "insufficient_history",
+            }
+            continue
         ind = indicators(bars)
         btc = histories.get(("BTC", t))
-        if btc and btc[-1][0] == bars[-1][0]:
+        if btc and len(btc) >= 21 and btc[-1][0] == bars[-1][0]:
             ind["rs_btc20"] = (1 + ind["return20"]) / (btc[-1][4] / btc[-21][4]) - 1
         records[a]["frames"][t] = dict(bars=bars, indicators=ind, **structure(bars, ind))
     meta = {}
@@ -97,6 +107,9 @@ def scan(mode):
         "source_counts": {s: sum(r["source"] == s for r in records.values()) for s in markets},
         "assets": len(records),
         "frames": len(histories),
+        "with_indicators": sum(
+            bool(f["indicators"]) for r in records.values() for f in r["frames"].values()
+        ),
         "complete": sum(len(r["frames"]) == 6 for r in records.values()),
         "derivatives": len(deriv),
         "quotes": len(ages),

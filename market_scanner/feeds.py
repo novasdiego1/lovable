@@ -137,10 +137,30 @@ def tickers(src):
     return result
 
 
+def crypto_symbols(src):
+    if src == "usdm":
+        return {
+            r["symbol"]
+            for r in get(src, "exchangeInfo")["symbols"]
+            if r["underlyingType"] == "COIN"
+            and r["contractType"] == "PERPETUAL"
+            and r["status"] == "TRADING"
+        }
+    return {
+        r["instId"]
+        for r in get(src, "public/instruments", instType="SPOT")
+        if r.get("instCategory", "1") == "1" and r["state"] == "live"
+    }
+
+
 def universe(markets):
     volumes = {}
-    for src in URL:
+    for src in ("spot", "okx", "usdm", "bybit"):
+        if len(set(volumes) - set(MANDATORY)) >= 35:
+            break
         for asset, r in markets.get(src, {}).items():
+            if src == "spot" and "usdm" in markets and asset not in markets["usdm"]:
+                continue
             volumes.setdefault(asset, r["volume_usdt"])
     return list(dict.fromkeys(MANDATORY + sorted(volumes, key=volumes.get, reverse=True)))[:50]
 

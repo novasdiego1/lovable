@@ -16,7 +16,7 @@ def smooth(values, n, wilder=False):
 def closed(rows, tf, now):
     step = PERIODS[tf] * 1000
     bars = sorted([r for r in rows if r[0] + step <= now])
-    if len(bars) < 51 or now - bars[-1][0] >= 2 * step:
+    if not bars or now - bars[-1][0] >= 2 * step:
         raise ValueError("short or outdated history")
     for i, (t, o, h, l, c, v) in enumerate(bars):
         if not (
@@ -113,7 +113,7 @@ def setups(asset, frames, quote, mode, cost_bps=12):
     if not -2 <= quote["age_s"] <= (60 if mode == "scalp" else 300):
         return []
     trigger, confirm, trend = ("5m", "15m", "1h") if mode == "scalp" else ("1h", "4h", "1d")
-    if not all(tf in frames for tf in (trigger, confirm, trend)):
+    if not all(frames.get(tf, {}).get("indicators") for tf in (trigger, confirm, trend)):
         return []
     f = frames[trigger]
     ind = f["indicators"]
